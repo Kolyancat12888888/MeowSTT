@@ -1,0 +1,19 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test artifacts
+*.test
+*.out
+profile.cov
+
+# IDEs
+.idea/
+.vscode/
+
+# OS specific
+Thumbs.db
+.DS_Store

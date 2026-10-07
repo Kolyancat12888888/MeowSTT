@@ -1,0 +1,54 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/shisno2/MeowSTT/pkg/config"
+	"github.com/shisno2/MeowSTT/pkg/core"
+)
+
+func TestAPIEndpoints(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Inbounds.TCPAddr = "127.0.0.1:0"
+	cfg.Inbounds.UDPAddr = "127.0.0.1:0"
+
+	engine, err := core.NewEngine(cfg)
+	if err != nil {
+		t.Fatalf("core.NewEngine failed: %v", err)
+	}
+
+	apiServer := NewServer(config.APIConfig{
+		ListenAddr: "127.0.0.1:0",
+		AuthToken:  "test-secret",
+	}, engine)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/health", apiServer.handleHealth)
+	mux.HandleFunc("/api/v1/status", apiServer.handleStatus)
+	mux.HandleFunc("/api/v1/statistics", apiServer.handleStats)
+
+	handler := apiServer.authMiddleware(mux)
+
+	// Test unauthorized
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized, got %d", rr.Code)
+	}
+
+	// Test authorized health
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
+	req.Header.Set("Authorization", "Bearer test-secret")
+	rr = httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", rr.Code)
+	}
+	if !strings.Contains(rr.Body.String(), `"status":"ok"`) {
+		t.Fatalf("unexpected body: %s", rr.Body.String())
+	}
+}
