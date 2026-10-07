@@ -1,4 +1,17 @@
-# MeowSTT
+<div align="center">
+
+# 🐾 MeowSTT
+
+**High-Performance, Modular & Secure Networking Engine in Go**
+
+[![Go Version](https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/shisno2/MeowSTT/actions/workflows/ci.yml/badge.svg)](https://github.com/shisno2/MeowSTT/actions)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Android--ready-lightgrey.svg)](#future-android-support--cross-platform)
+
+</div>
+
+---
 
 **MeowSTT** — высокопроизводительное, универсальное, модульное и безопасное сетевое ядро на языке Go.
 Оно разработано как независимый сетевой фундамент и engine для протоколов (**MeowS**, **VLESS** и др.) и клиентских приложений (**MeowVPN**).
@@ -30,108 +43,110 @@
 
 ---
 
-## Архитектура подсистем
+## 🚀 Ключевые особенности
 
-Архитектура MeowSTT строго изолирована по модулям:
-
-| Пакет | Назначение |
-|---|---|
-| `pkg/core` | Управление жизненным циклом (`Engine`, сессии, graceful shutdown, hot-reload, выбор активного профиля) |
-| `pkg/protocol` | Абстракция протоколов: интерфейсы `Adapter` и `Session`, `Manager` для регистрации протоколов |
-| `pkg/protocol/vless` | Протокольный адаптер VLESS (RFC-совместимый VLESS фрейминг, валидация UUID, TCP/UDP туннелирование) |
-| `pkg/transport` | Независимый транспортный уровень: `Registry`, `DirectTransport`, `TLSTransport`, `WSTransport` (WebSocket upgrade) |
-| `pkg/profile` | Нейтральная модель `ServerProfile` для интеграции с подписками (с автоматической маскировкой паролей/ключей в логах) |
-| `pkg/platform` | Кроссплатформенный слой (Windows, Linux, Android `VpnService.protect` хуки) |
-| `pkg/network` | Высокопроизводительные TCP/UDP серверы, пул сессий, keep-alive, rate/packet limits |
-| `pkg/routing` | Маршрутизация на основе правил: CIDR/IP, Domain (exact & suffix), Port, Protocol (tcp/udp) |
-| `pkg/dns` | DNS-резолвер с поддержкой UDP/TCP upstream, кэшированием и защитой от зависаний |
-| `pkg/tun` | Кроссплатформенная абстракция виртуального TUN интерфейса и разбор IPv4/IPv6 пакетов |
-| `pkg/crypto` | Проверенные криптографические примитивы: X25519, HKDF-SHA256, AES-GCM (128/256), ChaCha20-Poly1305 |
-| `pkg/buffer` | `sync.Pool` аллокатор байтовых буферов для zero-alloc сетевого ввода-вывода и backpressure |
-| `pkg/statistics` | Lock-free атомарный сбор сетевой статистики (TX/RX байты, пакеты, активные сессии, аптайм) |
-| `pkg/config` | Типизированная JSON конфигурация со строгой валидацией |
-| `pkg/api` | REST API для управления со стороны MeowVPN (статус, статистика, reload, start, stop, profile, health) |
-| `pkg/logging` | Потокобезопасный структурированный логгер с защитой от утечек секретов |
+- 🧩 **Модульная мультипротокольная архитектура:** чистые абстракции `protocol.Adapter` и `protocol.Session` для подключения любых протоколов без правок сетевого ядра.
+- ⚡ **Zero-Allocation I/O:** использование `sync.Pool` для байтовых буферов и отсутствие утечек памяти/горутин.
+- 🛡️ **Проверенная криптография:** X25519, HKDF-SHA256, AES-GCM (128/256), ChaCha20-Poly1305. Никаких самодельных шифров.
+- 🌐 **Независимые транспорты:** поддержка прямого TCP/UDP, TLS и WebSocket с HTTP/1.1 Upgrade в `pkg/transport`.
+- 🏷️ **Поддержка подписок (Subscription-Ready):** нейтральная модель `ServerProfile` с автоматической маскировкой паролей/ключей в логах.
+- 📡 **Полноценный DNS & Routing:** встроенный DNS с кэшированием и fallback TCP, маршрутизация по CIDR/IP, доменам, портам и протоколам.
+- 📱 **Кроссплатформенность:** готовность к Windows, Linux и мобильным ОС (хуки для Android `VpnService.protect(fd)`).
 
 ---
 
-## Мультипротокольность и адаптеры
+## 📂 Структура проекта
 
-Каждый протокол реализует чистый контракт `protocol.Adapter`:
-
-```go
-type Adapter interface {
-    Name() string
-    Version() string
-    Capabilities() Capabilities
-    Connect(ctx context.Context, prof *profile.ServerProfile, tr transport.Transport) (Session, error)
-    Close() error
-}
+```
+MeowSTT/
+├── .github/
+│   ├── workflows/ci.yml       # GitHub Actions CI workflow
+│   └── ISSUE_TEMPLATE/        # Шаблоны issues (bug report, feature request)
+├── cmd/
+│   └── meowstt/               # Главная точка входа исполняемого файла
+├── pkg/
+│   ├── api/                   # REST API для интеграции с MeowVPN
+│   ├── buffer/                # Zero-allocation пул буферов ввода-вывода
+│   ├── config/                # Валидация JSON-конфигурации
+│   ├── core/                  # Engine оркестратор, сессии и жизненный цикл
+│   ├── crypto/                # X25519, HKDF, AES-GCM, ChaCha20-Poly1305
+│   ├── dns/                   # DNS-резолвер с UDP/TCP и кэшем
+│   ├── logging/               # Структурированное логирование с защитой секретов
+│   ├── network/               # TCP и UDP серверы с таймаутами и keepalive
+│   ├── platform/              # Абстракция OS и Android socket protect
+│   ├── profile/               # Модель ServerProfile и учетные данные
+│   ├── protocol/              # Менеджер и интерфейс протоколов
+│   │   └── vless/             # Чистый RFC-совместимый адаптер VLESS
+│   ├── routing/               # Движок правил маршрутизации (IP, CIDR, Domain, Port)
+│   ├── statistics/            # Lock-free атомарные сетевые счетчики
+│   ├── transport/             # Direct, TLS, WebSocket транспорты
+│   └── tun/                   # Кроссплатформенная абстракция виртуального TUN
+├── CONTRIBUTING.md
+├── LICENSE
+├── README.md
+└── SECURITY.md
 ```
 
-Адаптер получает абстрактный `transport.Transport`, поэтому любой протокол может работать поверх обычного TCP, защищенного TLS или WebSocket.
-
 ---
 
-## Subscription-Ready API (`ServerProfile`)
-
-Модель `ServerProfile` нейтральна и не привязана к UI:
-- Идентификатор и имя (`ID`, `Name`)
-- Протокол (`Protocol`: `vless`, `meows`, `direct`)
-- Адрес и порт (`Address`, `Port`)
-- Транспорт (`Transport`: `tcp`, `tls`, `ws`)
-- Параметры TLS (`TLSConfig`: `ServerName`, `ALPN`, `Insecure`)
-- Аутентификационные данные (`Credentials`: `UUID`, `Password`, `PrivateKey`)
-
-> **Безопасность учетных данных:** Тип `Credentials` реализует интерфейсы `fmt.Stringer` и `fmt.GoStringer`, маскируя все секреты строкой `[REDACTED_CREDENTIALS]`. Метод `SafeLogSummary()` позволяет безопасно логировать операции подключения без утечки токенов и ключей.
-
----
-
-## Готовность к Android и кроссплатформенность
-
-- Отсутствуют жесткие зависимости от Windows Registry или CGO.
-- `pkg/platform` предоставляет метод `ProtectSocket(fd uintptr)` для интеграции с Android `VpnService.protect(fd)` при компиляции под мобильные ОС.
-
----
-
-## API для MeowVPN
-
-MeowVPN взаимодействует с MeowSTT по локальному REST API или напрямую в Go-коде:
-
-- `GET /api/v1/health` — проверка здоровья ядра.
-- `GET /api/v1/status` — текущий статус (`running: true/false`).
-- `GET /api/v1/statistics` — детальная статистика трафика и сессий.
-- `GET /api/v1/profile` — получение активного серверного профиля (учетные данные вырезаны).
-- `POST /api/v1/profile` — переключение активного профиля (подключение к VLESS / MeowS узлу на лету).
-- `DELETE /api/v1/profile` — отключение активного профиля (возврат в direct-режим).
-- `POST /api/v1/start` — запуск сетевого движка.
-- `POST /api/v1/stop` — остановка сетевого движка.
-- `POST /api/v1/reload` — горячая перезагрузка конфигурации маршрутизации и DNS.
-
----
-
-## Сборка и тестирование
+## 🛠️ Сборка и запуск
 
 ### Требования
-- Go 1.22+
+- Go 1.22 или новее
 
 ### Сборка
 ```bash
+# Сборка всех пакетов
 go build -v ./...
-```
-Сборка бинарного демона ядра:
-```bash
+
+# Сборка исполняемого файла ядра
 go build -o meowstt.exe ./cmd/meowstt
 ```
 
-### Запуск тестов
+### Запуск
 ```bash
-# Все unit- и интеграционные тесты
+# Запуск с конфигурацией по умолчанию
+./meowstt.exe
+
+# Запуск с пользовательской конфигурацией
+./meowstt.exe -config config.json
+```
+
+---
+
+## 🧪 Тестирование
+
+```bash
+# Запуск всех unit- и интеграционных тестов
 go test -v ./...
 
-# Проверка на статический анализ
+# Проверка кода статическим анализатором
 go vet ./...
 
-# Запуск fuzz-тестирования
+# Запуск fuzzing-тестирования криптографических парсеров
 go test -fuzz=FuzzAEADRoundtrip -fuzztime=5s ./pkg/crypto
 ```
+
+---
+
+## 🔌 Управление и API (для MeowVPN)
+
+MeowSTT предоставляет REST API для управления со стороны MeowVPN:
+
+| Метод | Эндпоинт | Описание |
+|---|---|---|
+| `GET` | `/api/v1/health` | Проверка жизнеспособности ядра |
+| `GET` | `/api/v1/status` | Текущий статус движка (`running: true/false`) |
+| `GET` | `/api/v1/statistics` | Детальная сетевая статистика (байты, пакеты, активные сессии) |
+| `GET` | `/api/v1/profile` | Получение текущего активного профиля (секреты скрыты) |
+| `POST` | `/api/v1/profile` | Переключение активного профиля (VLESS, MeowS) на лету |
+| `DELETE`| `/api/v1/profile` | Отключение активного профиля (возврат в прямой режим) |
+| `POST` | `/api/v1/start` | Запуск сетевого движка |
+| `POST` | `/api/v1/stop` | Корректная остановка сетевого движка |
+| `POST` | `/api/v1/reload` | Горячая перезагрузка конфигурации (маршруты, DNS) |
+
+---
+
+## 📄 Лицензия
+
+Проект распространяется под лицензией [MIT](LICENSE).
