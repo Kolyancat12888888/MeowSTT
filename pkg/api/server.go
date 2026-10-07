@@ -11,6 +11,7 @@ import (
 
 	"github.com/shisno2/MeowSTT/pkg/config"
 	"github.com/shisno2/MeowSTT/pkg/core"
+	"github.com/shisno2/MeowSTT/pkg/profile"
 )
 
 // Server provides an HTTP REST API for MeowVPN / client management.
@@ -39,6 +40,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/v1/start", s.handleStart)
 	mux.HandleFunc("/api/v1/stop", s.handleStop)
 	mux.HandleFunc("/api/v1/reload", s.handleReload)
+	mux.HandleFunc("/api/v1/profile", s.handleProfile)
 
 	s.httpServer = &http.Server{
 		Addr:         s.cfg.ListenAddr,
@@ -133,6 +135,38 @@ func (s *Server) handleReload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]string{"status": "engine reloaded"})
+}
+
+func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		prof := s.engine.GetProfile()
+		if prof == nil {
+			json.NewEncoder(w).Encode(map[string]any{"profile": nil})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"profile": prof})
+
+	case http.MethodPost:
+		var prof profile.ServerProfile
+		if err := json.NewDecoder(r.Body).Decode(&prof); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"bad json: %s"}`, err.Error()), http.StatusBadRequest)
+			return
+		}
+		if err := s.engine.SetProfile(&prof); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"status": "profile updated"})
+
+	case http.MethodDelete:
+		_ = s.engine.SetProfile(nil)
+		json.NewEncoder(w).Encode(map[string]string{"status": "profile cleared"})
+
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
 }
 
 // Close terminates the HTTP API.

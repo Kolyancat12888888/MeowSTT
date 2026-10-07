@@ -51,4 +51,17 @@ func TestAPIEndpoints(t *testing.T) {
 	if !strings.Contains(rr.Body.String(), `"status":"ok"`) {
 		t.Fatalf("unexpected body: %s", rr.Body.String())
 	}
+
+	// Test profile endpoint GET (initially nil)
+	mux.HandleFunc("/api/v1/profile", apiServer.handleProfile)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/profile", nil)
+	req.Header.Set("Authorization", "Bearer test-secret")
+	rr = httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for profile, got %d", rr.Code)
+	}
+	if !strings.Contains(rr.Body.String(), `"profile":null`) {
+		t.Fatalf("expected profile:null, got %s", rr.Body.String())
+	}
 }

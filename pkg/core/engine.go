@@ -12,6 +12,9 @@ import (
 	"github.com/shisno2/MeowSTT/pkg/dns"
 	"github.com/shisno2/MeowSTT/pkg/logging"
 	"github.com/shisno2/MeowSTT/pkg/network"
+	"github.com/shisno2/MeowSTT/pkg/profile"
+	"github.com/shisno2/MeowSTT/pkg/protocol"
+	_ "github.com/shisno2/MeowSTT/pkg/protocol/vless"
 	"github.com/shisno2/MeowSTT/pkg/routing"
 	"github.com/shisno2/MeowSTT/pkg/statistics"
 	"github.com/shisno2/MeowSTT/pkg/transport"
@@ -30,6 +33,10 @@ type Engine struct {
 	dnsServer *dns.Server
 	transport transport.Transport
 	logger    *logging.Logger
+
+	protoMgr      *protocol.Manager
+	activeProfile *profile.ServerProfile
+	activeSession protocol.Session
 
 	tcpServer *network.TCPServer
 	udpServer *network.UDPServer
@@ -71,6 +78,7 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 		dnsServer: dnsServer,
 		transport: directTrans,
 		logger:    logging.Default,
+		protoMgr:  protocol.DefaultManager,
 	}, nil
 }
 
@@ -122,12 +130,43 @@ func (e *Engine) Start() error {
 }
 
 func (e *Engine) handleInboundTCP(ctx context.Context, inbound net.Conn) {
-	// TCP Relay handling
-	// Outbound dial via active transport
-	outbound, err := e.transport.DialStream(ctx, transport.DialOptions{
-		TargetNetwork: "tcp",
-		TargetAddress: inbound.RemoteAddr().String(),
+	e.mu.RLock()
+	activeSess := e.activeSession
+	router := e.router
+	stats := e.stats
+	trans := e.transport
+	e.mu.RUnlock()
+
+	host, portStr, _ := net.SplitHostPort(inbound.RemoteAddr().String())
+	var port uint16
+	for _, ch := range portStr {
+		port = port*10 + uint16(ch-'0')
+	}
+
+	action, _ := router.Match(routing.Target{
+		Network:  "tcp",
+		Host:     host,
+		Port:     port,
+		Protocol: routing.ProtoTCP,
 	})
+
+	if action == routing.ActionBlock {
+		_ = inbound.Close()
+		return
+	}
+
+	var outbound transport.Stream
+	var err error
+
+	if action == routing.ActionProxy && activeSess != nil {
+		outbound, err = activeSess.OpenStream(ctx, host, port)
+	} else {
+		outbound, err = trans.DialStream(ctx, transport.DialOptions{
+			TargetNetwork: "tcp",
+			TargetAddress: inbound.RemoteAddr().String(),
+		})
+	}
+
 	if err != nil {
 		_ = inbound.Close()
 		return
@@ -140,7 +179,7 @@ func (e *Engine) handleInboundTCP(ctx context.Context, inbound net.Conn) {
 		return
 	}
 
-	_ = network.RelayBiDirectional(ctx, inbound, outConn, e.stats)
+	_ = network.RelayBiDirectional(ctx, inbound, outConn, stats)
 }
 
 func (e *Engine) dialOutboundUDP(ctx context.Context, target string) (net.Conn, error) {
@@ -196,6 +235,67 @@ func (e *Engine) Reload(newCfg *config.Config) error {
 	e.dnsServer.ClearCache()
 	e.logger.Info("MeowSTT engine reloaded successfully")
 	return nil
+}
+
+// SetProfile switches the active outbound server profile (e.g. VLESS or MeowS server).
+func (e *Engine) SetProfile(prof *profile.ServerProfile) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if prof == nil {
+		if e.activeSession != nil {
+			_ = e.activeSession.Close()
+			e.activeSession = nil
+		}
+		e.activeProfile = nil
+		return nil
+	}
+
+	if err := prof.Validate(); err != nil {
+		return err
+	}
+
+	adapter, err := e.protoMgr.Get(prof.Protocol)
+	if err != nil {
+		return err
+	}
+
+	// Select appropriate transport from registry based on profile
+	tr, ok := transport.DefaultRegistry.Get(prof.Transport)
+	if !ok {
+		tr = e.transport // Fallback to engine direct transport
+	}
+
+	sessCtx := e.ctx
+	if sessCtx == nil {
+		sessCtx = context.Background()
+	}
+
+	sess, err := adapter.Connect(sessCtx, prof, tr)
+	if err != nil {
+		return fmt.Errorf("connect adapter %s failed: %w", prof.Protocol, err)
+	}
+
+	if e.activeSession != nil {
+		_ = e.activeSession.Close()
+	}
+
+	e.activeProfile = prof
+	e.activeSession = sess
+	e.logger.Info("Active profile switched to: %s", prof.SafeLogSummary())
+	return nil
+}
+
+// GetProfile returns a copy of the active profile (without leaking secrets) or nil.
+func (e *Engine) GetProfile() *profile.ServerProfile {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.activeProfile == nil {
+		return nil
+	}
+	cp := *e.activeProfile
+	cp.Credentials = profile.Credentials{} // Never expose credentials
+	return &cp
 }
 
 // Stats returns the real-time statistics snapshot.
