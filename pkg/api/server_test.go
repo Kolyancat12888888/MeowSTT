@@ -64,4 +64,35 @@ func TestAPIEndpoints(t *testing.T) {
 	if !strings.Contains(rr.Body.String(), `"profile":null`) {
 		t.Fatalf("expected profile:null, got %s", rr.Body.String())
 	}
+
+	// Test TUN endpoints
+	mux.HandleFunc("/api/v1/tun", apiServer.handleTUN)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/tun", nil)
+	req.Header.Set("Authorization", "Bearer test-secret")
+	rr = httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for tun, got %d", rr.Code)
+	}
+	if !strings.Contains(rr.Body.String(), `"tun_enabled":false`) {
+		t.Fatalf("expected tun_enabled:false, got %s", rr.Body.String())
+	}
+
+	// Enable TUN
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/tun", strings.NewReader(`{"enabled":true,"name":"meowtest0","mtu":1500}`))
+	req.Header.Set("Authorization", "Bearer test-secret")
+	rr = httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for enable tun, got %d", rr.Code)
+	}
+
+	// Disable TUN
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/tun", strings.NewReader(`{"enabled":false}`))
+	req.Header.Set("Authorization", "Bearer test-secret")
+	rr = httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for disable tun, got %d", rr.Code)
+	}
 }

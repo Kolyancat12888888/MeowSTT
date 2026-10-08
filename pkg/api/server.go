@@ -12,6 +12,7 @@ import (
 	"github.com/shisno2/MeowSTT/pkg/config"
 	"github.com/shisno2/MeowSTT/pkg/core"
 	"github.com/shisno2/MeowSTT/pkg/profile"
+	"github.com/shisno2/MeowSTT/pkg/tun"
 )
 
 // Server provides an HTTP REST API for MeowVPN / client management.
@@ -41,6 +42,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/v1/stop", s.handleStop)
 	mux.HandleFunc("/api/v1/reload", s.handleReload)
 	mux.HandleFunc("/api/v1/profile", s.handleProfile)
+	mux.HandleFunc("/api/v1/tun", s.handleTUN)
 
 	s.httpServer = &http.Server{
 		Addr:         s.cfg.ListenAddr,
@@ -169,6 +171,45 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) handleTUN(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		json.NewEncoder(w).Encode(map[string]any{
+			"tun_enabled": s.engine.IsTUNEnabled(),
+		})
+
+	case http.MethodPost:
+		var req struct {
+			Enabled bool   `json:"enabled"`
+			Name    string `json:"name,omitempty"`
+			MTU     int    `json:"mtu,omitempty"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"bad json: %s"}`, err.Error()), http.StatusBadRequest)
+			return
+		}
+
+		if req.Enabled {
+			if err := s.engine.StartTUN(configTUN(req.Name, req.MTU)); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"status": "tun started", "tun_enabled": true})
+		} else {
+			if err := s.engine.StopTUN(); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"status": "tun stopped", "tun_enabled": false})
+		}
+
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
+}
+
 // Close terminates the HTTP API.
 func (s *Server) Close() error {
 	s.mu.Lock()
@@ -179,4 +220,11 @@ func (s *Server) Close() error {
 		return s.httpServer.Shutdown(ctx)
 	}
 	return nil
+}
+
+func configTUN(name string, mtu int) tun.Config {
+	return tun.Config{
+		Name: name,
+		MTU:  mtu,
+	}
 }

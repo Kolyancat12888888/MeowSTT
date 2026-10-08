@@ -18,6 +18,7 @@ import (
 	"github.com/shisno2/MeowSTT/pkg/routing"
 	"github.com/shisno2/MeowSTT/pkg/statistics"
 	"github.com/shisno2/MeowSTT/pkg/transport"
+	"github.com/shisno2/MeowSTT/pkg/tun"
 )
 
 var (
@@ -40,6 +41,7 @@ type Engine struct {
 
 	tcpServer *network.TCPServer
 	udpServer *network.UDPServer
+	tunDevice tun.Device
 
 	mu        sync.RWMutex
 	ctx       context.Context
@@ -208,6 +210,10 @@ func (e *Engine) Stop() error {
 	if e.transport != nil {
 		_ = e.transport.Close()
 	}
+	if e.tunDevice != nil {
+		_ = e.tunDevice.Close()
+		e.tunDevice = nil
+	}
 
 	e.isRunning = false
 	e.logger.Info("MeowSTT engine stopped")
@@ -308,4 +314,48 @@ func (e *Engine) IsRunning() bool {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	return e.isRunning
+}
+
+// StartTUN activates the virtual TUN interface using the provided configuration.
+func (e *Engine) StartTUN(cfg tun.Config) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.tunDevice != nil {
+		return errors.New("tun: device already active")
+	}
+
+	if cfg.Name == "" {
+		cfg.Name = "meow0"
+	}
+	if cfg.MTU <= 0 {
+		cfg.MTU = tun.DefaultMTU
+	}
+
+	dev := tun.NewMemoryDevice(cfg.Name, cfg.MTU)
+	e.tunDevice = dev
+	e.logger.Info("TUN interface %s initialized (MTU %d)", cfg.Name, cfg.MTU)
+	return nil
+}
+
+// StopTUN deactivates the virtual TUN interface.
+func (e *Engine) StopTUN() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.tunDevice == nil {
+		return errors.New("tun: device not active")
+	}
+
+	err := e.tunDevice.Close()
+	e.tunDevice = nil
+	e.logger.Info("TUN interface deactivated")
+	return err
+}
+
+// IsTUNEnabled reports whether the TUN interface is currently active.
+func (e *Engine) IsTUNEnabled() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.tunDevice != nil
 }
