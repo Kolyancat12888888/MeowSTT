@@ -17,3 +17,7 @@ profile.cov
 # OS specific
 Thumbs.db
 .DS_Store
+
+# Separate projects located in workspace
+MeowS/
+MeowVPN/
