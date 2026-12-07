@@ -149,4 +149,4 @@ MeowSTT предоставляет REST API для управления со с�
 
 ## 📄 Лицензия
 
-Проект распространяется под лицензией [AGPL-3.0](LICENSE) (GNU Affero General Public License v3.0).
+Проект распространяется под лицензией [MIT](LICENSE).
