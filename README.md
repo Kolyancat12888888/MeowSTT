@@ -5,7 +5,7 @@
 **High-Performance, Modular & Secure Networking Engine in Go**
 
 [![Go Version](https://img.shields.io/badge/Go-1.22%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![CI](https://github.com/shisno2/MeowSTT/actions/workflows/ci.yml/badge.svg)](https://github.com/shisno2/MeowSTT/actions)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Android--ready-lightgrey.svg)](#future-android-support--cross-platform)
 
@@ -149,4 +149,4 @@ MeowSTT предоставляет REST API для управления со с�
 
 ## 📄 Лицензия
 
-Проект распространяется под лицензией [MIT](LICENSE).
+Проект распространяется под лицензией [AGPL-3.0](LICENSE) (GNU Affero General Public License v3.0).
